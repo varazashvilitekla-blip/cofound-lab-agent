@@ -10,10 +10,16 @@
  */
 
 const HEADERS = {
-  Sprints: ['id', 'name', 'goal', 'start_date', 'end_date', 'stress_date', 'stress_moment', 'members', 'created_at'],
-  Tasks: ['id', 'sprint_id', 'title', 'owner', 'status', 'due_date', 'instruction', 'created_at'],
+  Profiles: ['id', 'name', 'email', 'role', 'skills', 'looking_for', 'goal', 'hours', 'city', 'languages', 'bio', 'interests', 'created_at'],
+  Sprints: ['id', 'name', 'goal', 'start_date', 'end_date', 'stress_date', 'stress_moment', 'members', 'created_at', 'template'],
+  Tasks: ['id', 'sprint_id', 'title', 'owner', 'status', 'due_date', 'instruction', 'created_at', 'done_at'],
+  Chat: ['id', 'sprint_id', 'author', 'text', 'created_at'],
+  Reviews: ['id', 'sprint_id', 'reviewer', 'reviewee', 'q1_delivery', 'q2_deadlines', 'q3_change', 'q4_conflict', 'q5_communication', 'q6_skills_fit', 'q7_continue', 'q8_text', 'created_at'],
+  Comments: ['id', 'review_id', 'author', 'text', 'created_at'],
   Log: ['time', 'action', 'detail'],
 };
+// Reviews are stored unchanged: no update or delete through the API.
+const IMMUTABLE = ['Reviews'];
 const MAX_EMAILS_PER_DAY = 20;
 
 function setup() {
@@ -42,8 +48,8 @@ function doPost(e) {
     switch (req.action) {
       case 'list':   return json_({ ok: true, result: list_(sheet_(req.sheet)) });
       case 'append': return withLock_(function () { return append_(sheet_(req.sheet), req.row); });
-      case 'update': return withLock_(function () { return update_(sheet_(req.sheet), req.id, req.fields); });
-      case 'delete': return withLock_(function () { return delete_(sheet_(req.sheet), req.id); });
+      case 'update': mutable_(req.sheet); return withLock_(function () { return update_(sheet_(req.sheet), req.id, req.fields); });
+      case 'delete': mutable_(req.sheet); return withLock_(function () { return delete_(sheet_(req.sheet), req.id); });
       case 'email':  return withLock_(function () { return email_(req); });
       default:       return json_({ ok: false, error: 'unknown action: ' + req.action });
     }
@@ -53,6 +59,10 @@ function doPost(e) {
 }
 
 // ---------- helpers ----------
+function mutable_(name) {
+  if (IMMUTABLE.indexOf(name) >= 0) throw new Error(name + ' cannot be changed');
+}
+
 function sheet_(name) {
   if (!HEADERS[name]) throw new Error('unknown sheet: ' + name);
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
