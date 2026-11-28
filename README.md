@@ -1,30 +1,17 @@
-# CoFound Lab
+# CoFound Lab — 4 AI აგენტი
 
 > სანამ პარტნიორს აირჩევ, მასთან ერთად იმუშავე.
-> *Work together before you choose a partner.*
 
-**ვებსაიტი:** https://cofound-lab.onrender.com
-(Render-ის უფასო გეგმა: 15 წუთის უმოქმედობის შემდეგ პირველ გახსნას დაახლოებით 1 წუთი სჭირდება)
+**ვებსაიტი:** https://cofound-lab.onrender.com · კოდი: [cofound-lab-website](https://github.com/varazashvilitekla-blip/cofound-lab-website)
 **აგენტების დემო (Streamlit):** https://cofound-lab-room.streamlit.app
 
 BTU · Vibe Coding & AI Agents · საბოლოო პროექტი
 
----
+ეს რეპო შეიცავს მხოლოდ AI აგენტებს: Python პაკეტს `cofound`, 4 Notebook-ს, Streamlit დემოს, CLI-ს და Google Sheets backend-ს (Apps Script). ვებსაიტი ცალკე რეპოშია და აგენტებს პაკეტად აყენებს:
 
-## მოკლედ: რა არის საიტი
-
-CoFound Lab-ზე სტარტაპის დამფუძნებლები და გუნდის წევრები თანადამფუძნებლის არჩევამდე ერთად მუშაობენ **1–14 დღიან საცდელ პროექტზე**. AI ადგენს პროექტს, ეხმარება მუშაობის დროს და ბოლოს აჯამებს ანონიმურ რივიუებს. ასე გადაწყვეტილება ფაქტებს ეყრდნობა და არა მხოლოდ რეზიუმეს.
-
-**მომხმარებლის გზა:**
-1. **რეგისტრაცია და პროფილი.** CV-ს PDF ან ჩასმული ტექსტი (მაგ. LinkedIn), AI ავსებს ველებს, მომხმარებელი ამოწმებს.
-2. **ძებნა.** ფილტრები: მხარე, როლი, საათები, ქალაქი, ენა, დასრულებული საცდელი პროექტი.
-3. **მოწვევა და ჩატი.** ჩატი იხსნება მხოლოდ მოწვევის მიღების შემდეგ.
-4. **საცდელი პროექტი.** AI ადგენს გეგმას; შესაძლებელია „სხვა ვერსიის“ მოთხოვნა; დაფაზე გადის მხოლოდ **ორივეს დადასტურების** შემდეგ.
-5. **პროექტის დაფა.** To do / In progress / Done (ბარათს მხოლოდ მისი პასუხისმგებელი გადაიტანს), შუა გზაზე სტრეს-მომენტი, ქვედა მარჯვენა კუთხეში AI ბურთულა.
-6. **რივიუ და გადაწყვეტილება.** ანონიმური 8 კითხვა და „გააგრძელებდი?“. თუ ორივე „კი“-ს იტყვის, ერთად აგრძელებენ.
-7. **პროფილი.** სტატისტიკა, „როგორ ვმუშაობ“, AI შეჯამება, რივიუები, პროექტები (ერთ გვერდზე, ქვემოთ ჩამოსქროლვით).
-
-**ენა:** ქართული / English გადამრთველი გვერდით პანელში და მთავარი გვერდის ზედა ზოლში. მომხმარებლის მიერ შეყვანილი ტექსტი (სახელები, პროექტები) არ ითარგმნება.
+```bash
+pip install "cofound-lab-agents @ https://github.com/varazashvilitekla-blip/cofound-lab-agent/archive/refs/heads/main.zip"
+```
 
 ---
 
@@ -55,11 +42,9 @@ Notebook-ების რეკომენდებული რიგი: 1 �
 ## არქიტექტურა
 
 ```
-ბრაუზერი: web/ (HTML + CSS + vanilla JS, build-ის გარეშე; i18n.js = ინგლისური ტექსტები)
-        │  REST + Bearer token
-        ▼
-server.py (FastAPI) ── ავტორიზაცია, უფლებები, ფორმები, /api/agent (AI ბურთულა)
+ვებსაიტი (ცალკე რეპო) / Streamlit (app.py) / CLI (main.py) / 4 Notebook
         │
+        ▼
 cofound/common.py ── საერთო graph: agent → tools → agent, InMemorySaver, interrupt()
 cofound/{profile_assistant, task_designer, project_assistant, profile_analyst}.py
         │
@@ -70,11 +55,8 @@ cofound/{profile_assistant, task_designer, project_assistant, profile_analyst}.p
 ```
 
 **უსაფრთხოება:**
-- პაროლი ინახება PBKDF2 ჰეშით (200 000 იტერაცია), შესვლა HMAC-ით ხელმოწერილი ტოკენით (14 დღე).
-- ბარათს მხოლოდ მისი პასუხისმგებელი გადაიტანს; AI-ის საუბარი (thread) მხოლოდ მის ავტორს ეკუთვნის; პროექტს მხოლოდ მისი წევრები ხედავენ.
 - სენსიტიური ინსტრუმენტი `interrupt()`-ს მოქმედებამდე იძახებს; ერთ ნაბიჯზე მხოლოდ ერთი სენსიტიური მოქმედება სრულდება.
 - რივიუს შეცვლას და წაშლას Apps Script სერვერის მხარეს კრძალავს (`IMMUTABLE = ['Reviews']`).
-- სერვერი AI-ის პასუხიდან კირილიცის ასოებს ფილტრავს (მოდელის იშვიათი შეცდომა).
 
 ---
 
@@ -82,11 +64,8 @@ cofound/{profile_assistant, task_designer, project_assistant, profile_analyst}.p
 
 | ფაილი | დანიშნულება |
 |---|---|
-| `server.py` | ვებსაიტის API (FastAPI) |
-| `web/` | საიტის ინტერფეისი: `index.html`, `app.js`, `styles.css`, `i18n.js`, ფონტი FiraGO, ლოგო |
-| `cofound/` | ოთხი აგენტი და საერთო ბირთვი |
-| `apps_script/Code.gs` | Google Sheets backend |
-| `Dockerfile` | ჰოსტინგი (Render) |
+| `cofound/` | ოთხი აგენტი და საერთო ბირთვი (პაკეტი, `pyproject.toml`) |
+| `apps_script/Code.gs` | Google Sheets backend (ვებსაიტის ცხრილებიც: Users, Matches, Messages, Proposals) |
 | `notebooks/` | 4 Notebook გაშვებული შედეგებითა და შეფასების ცხრილებით |
 | `app.py`, `main.py` | Streamlit დემო და CLI (აგენტების სწრაფი ტესტისთვის) |
 | `CoFound_Lab_Agent.ipynb`, `agent.py` | v1: ერთი აგენტი, შენახულია ისტორიისთვის |
@@ -96,43 +75,35 @@ cofound/{profile_assistant, task_designer, project_assistant, profile_analyst}.p
 ## გაშვება
 
 1. **Sheets:** Google Sheet → Extensions → Apps Script → ჩასვი `apps_script/Code.gs` → Script Properties: `SHARED_SECRET` → გაუშვი `setup()` → Deploy → Web app (Execute as: Me, Access: Anyone) → დააკოპირე `/exec` ბმული.
-2. **გარემოს ცვლადები:** `GROQ_API_KEY`, `SHEETS_WEBAPP_URL`, `SHEETS_SECRET`, `APP_SECRET` (შემთხვევითი სტრიქონი). GitHub-ზე არასოდეს ატვირთო.
+2. **Secrets:** `GROQ_API_KEY`, `SHEETS_WEBAPP_URL`, `SHEETS_SECRET` (`.streamlit/secrets.toml` ან Colab Secrets; ნიმუში: `secrets.toml.example`). GitHub-ზე არასოდეს ატვირთო.
 3. **ლოკალურად:**
    ```bash
    python3 -m venv .venv && source .venv/bin/activate
    python -m pip install -r requirements.txt
-   uvicorn server:app --port 7860          # ვებსაიტი: http://localhost:7860
-   python -m streamlit run app.py          # Streamlit დემო (არასავალდებულო)
+   python main.py                    # CLI
+   python -m streamlit run app.py    # Streamlit დემო
    ```
-4. **Render:** New Web Service → Public Git Repository → ეს რეპო → Docker → Free → Environment-ში 4 ცვლადი → Deploy. კოდის შეცვლის შემდეგ: Manual Deploy → Deploy latest commit.
-
----
+4. **Notebook-ები:** გახსენი Colab-ში, ჩართე 3 Secret და გაუშვი რიგით 1 → 4.
 
 ## ტესტები
 
-- **ლოკალური end-to-end (25 სცენარი):** რეგისტრაცია, დუბლიკატი ელფოსტა, არასწორი პაროლი, პროფილის ვალიდაცია, ძებნა, მოწვევა, ჩატი, საცდელი პროექტი, ორმხრივი დადასტურება, ბარათის უფლებები, AI ბურთულა, სხვისი thread-ის დაბლოკვა, რივიუ, დუბლიკატი რივიუ, double-blind.
 - **დიზაინერის ცვლილებები (13):** უქმე დღე, სპრინტის გარეთ, დატვირთვის დისბალანსი, იგივე შაბლონი, ინგლისური სათაურები, დადასტურება/უარი, შეცვლა დასრულებული სამუშაოს შემდეგ.
 - **ოთხივე აგენტი (18)** და Notebook-ების შეფასების ცხრილები.
-- **გაშვებულ საიტზე** ნამდვილი Groq-ით და Sheets-ით შემოწმდა: პროფილის შევსება, პროექტის შედგენა, ვადის გადაწევა, „ვის რა ვადა აქვს“, იდეის შეცვლა დადასტურებით და უარით.
-
----
+- **ვებსაიტში** აგენტები ნამდვილი Groq-ით და Sheets-ით შემოწმდა (დეტალები ვებსაიტის რეპოში).
 
 ## შეზღუდვები (გულწრფელად)
 
-- **Render-ის უფასო გეგმა:** 15 წუთის უმოქმედობის შემდეგ სერვისი „იძინებს“, პირველ გახსნას ~1 წუთი სჭირდება. AI-ის საუბრის მეხსიერება ამ დროს იკარგება; მონაცემები Sheets-შია და რჩება.
+- **მეხსიერება დროებითია:** საუბრის ისტორია (`InMemorySaver`) რესტარტისას იკარგება; მონაცემები Sheets-შია და რჩება.
 - **Groq-ის უფასო ლიმიტი:** 8 000 ტოკენი წუთში და 200 000 დღეში თითო მოდელზე. ამოწურვისას აგენტი სათადარიგო მოდელზე გადადის.
 - **Sheets ბაზა არ არის:** თითო მოთხოვნა 1–3 წამია. რეალურ პროდუქტს Postgres დასჭირდება.
-- **ანონიმურობა:** საიტზე რივიუს ავტორი არავის უჩანს, მაგრამ Sheet-ის მფლობელი ავტორს ხედავს.
+- **ანონიმურობა:** აგენტი რივიუს ავტორს არავის აჩვენებს, მაგრამ Sheet-ის მფლობელი ავტორს ხედავს.
+- **Streamlit დემოში ავტორიზაცია არ არის:** „ვინ ხარ?“ უბრალო არჩევანია. ავტორიზაცია ვებსაიტზეა.
 - **LinkedIn-ის ბმულს ვერ კითხულობს:** უფასო API არ არსებობს. სანაცვლოდ PDF ან ჩასმული ტექსტი.
 - **დავალების შესრულება თვითდეკლარირებულია:** მაჩვენებლები იმაზეა დამოკიდებული, ვინ როდის გადაიტანა ბარათი Done-ში.
-- **ტონი:** LLM ზოგჯერ მაინც იყენებს ფორმალურ „გსურთ“-ს ან ინგლისურ სიტყვას. დადასტურების/უარის შემდეგ პასუხს სერვერი ყოველთვის ქართულად წერს.
-- **თარგმანი:** ინგლისური ვერსია ლექსიკონით მუშაობს. ახალი ქართული ტექსტი, რომელიც `i18n.js`-ში არ არის, ქართულად დარჩება.
-- **ანგარიშის წაშლა** ამ ვერსიაში ხელით ხდება.
+- **ტონი:** LLM ზოგჯერ მაინც იყენებს ფორმალურ „გსურთ“-ს ან ინგლისურ სიტყვას.
 
 ## წყაროები
 - Nager.Date API: https://date.nager.at
 - Google Apps Script web apps: https://developers.google.com/apps-script/guides/web
 - LangGraph interrupts: https://docs.langchain.com/oss/python/langgraph/interrupts
 - Groq rate limits: https://console.groq.com/docs/rate-limits
-- Render free instances: https://render.com/docs/free
-- FiraGO font: https://github.com/bBoxType/FiraGO (SIL OFL 1.1)
