@@ -2,7 +2,7 @@
 
 > სანამ პარტნიორს აირჩევ, მასთან ერთად იმუშავე.
 
-**ვებსაიტი (FastAPI + HTML/CSS/JS):** Hugging Face Spaces — ბმული დაემატება გაშვების შემდეგ  
+**ვებსაიტი (FastAPI + HTML/CSS/JS):** https://cofound-lab.onrender.com (Render, უფასო გეგმა: 15 წუთის უმოქმედობის შემდეგ პირველი გახსნა ~1 წუთს სჭირდება)  
 **აგენტების დემო (Streamlit):** https://cofound-lab-room.streamlit.app
 
 ## ვებსაიტი
@@ -18,7 +18,7 @@
 
 უსაფრთხოება: პაროლი ინახება PBKDF2 ჰეშით, შესვლა HMAC-ით ხელმოწერილი ტოკენით; ბარათს მხოლოდ მისი პასუხისმგებელი გადაიტანს; AI-ის საუბარი (thread) მხოლოდ მის ავტორს ეკუთვნის.
 
-ლოკალურად: `pip install -r requirements.txt` → `uvicorn server:app --port 7860`. ჰოსტინგი: `Dockerfile` (Hugging Face Spaces, Docker SDK). საჭირო Secrets: `GROQ_API_KEY`, `SHEETS_WEBAPP_URL`, `SHEETS_SECRET`, `APP_SECRET`.
+ლოკალურად: `pip install -r requirements.txt` → `uvicorn server:app --port 7860`. ჰოსტინგი: `Dockerfile`, Render Free Web Service (Frankfurt). საჭირო Secrets: `GROQ_API_KEY`, `SHEETS_WEBAPP_URL`, `SHEETS_SECRET`, `APP_SECRET`.
 
 CoFound Lab-ზე სტარტაპის დამფუძნებლები თანადამფუძნებლის არჩევამდე ერთად მუშაობენ 1–14 დღიან საცდელ სპრინტზე. პლატფორმას ოთხი AI აგენტი აქვს. თითოეული ცალკე LangGraph აგენტია: საკუთარი ინსტრუმენტებით, მეხსიერებით და ადამიანის დადასტურებით.
 

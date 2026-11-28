@@ -291,7 +291,7 @@ def profile_view(name: str, user: dict = Depends(current_user)):
 @app.post("/api/profile/{name}/summary")
 def profile_summary(name: str, user: dict = Depends(current_user)):
     try:
-        return AN.ai_summary(name)
+        return json.loads(no_cyrillic(json.dumps(AN.ai_summary(name), ensure_ascii=False)))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(503, friendly(exc)) from exc
 
@@ -439,6 +439,7 @@ def make_proposal(match_id: str, body: ProposeIn, user: dict = Depends(current_u
         store().update("Proposals", old["id"], {"status": "replaced"})
     try:
         res = TD.draft_plan([m["from_name"], m["to_name"]], body.area, body.days, body.start_date, avoid)
+        res = json.loads(no_cyrillic(json.dumps(res, ensure_ascii=False)))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(503, friendly(exc)) from exc
     if not res["ok"]:
@@ -584,6 +585,15 @@ def friendly(exc: Exception) -> str:
     return "შეცდომა: " + t[:200]
 
 
+
+# Model glitch guard: occasionally a few Cyrillic letters leak into Georgian words.
+_CYR = dict(zip("абвгдежзиклмнопрстуфхцчшщыэюяАБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩЫЭЮЯ",
+                "აბვგდეჟზიკლმნოპრსტუფხცჩშშიეიააბვგდეჟზიკლმნოპრსტუფხცჩშშიეია"))
+
+
+def no_cyrillic(text: str) -> str:
+    return "".join(_CYR.get(ch, ch) for ch in text or "")
+
 @app.post("/api/agent")
 def agent_chat(body: AgentIn, user: dict = Depends(current_user)):
     me_name = my_name(user)
@@ -608,7 +618,7 @@ def agent_chat(body: AgentIn, user: dict = Depends(current_user)):
     new = result["messages"][before:]
     last = result["messages"][-1]
     return {"thread": thread, "pending": C.pending_interrupt(g, cfg),
-            "reply": last.content if isinstance(last, AIMessage) else "",
+            "reply": no_cyrillic(last.content) if isinstance(last, AIMessage) else "",
             "tools": [m.name for m in new if isinstance(m, ToolMessage)]}
 
 

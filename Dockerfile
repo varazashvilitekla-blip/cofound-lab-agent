@@ -1,4 +1,4 @@
-# Hugging Face Spaces (Docker SDK). Secrets: GROQ_API_KEY, SHEETS_WEBAPP_URL, SHEETS_SECRET, APP_SECRET
+# Render (Docker). Secrets: GROQ_API_KEY, SHEETS_WEBAPP_URL, SHEETS_SECRET, APP_SECRET
 FROM python:3.11-slim
 RUN useradd -m -u 1000 user
 WORKDIR /home/user/app
