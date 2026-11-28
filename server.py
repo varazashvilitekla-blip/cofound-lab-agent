@@ -617,8 +617,15 @@ def agent_chat(body: AgentIn, user: dict = Depends(current_user)):
         raise HTTPException(503, friendly(exc)) from exc
     new = result["messages"][before:]
     last = result["messages"][-1]
+    reply = no_cyrillic(last.content) if isinstance(last, AIMessage) else ""
+    if reply and not any("\u10d0" <= ch <= "\u10ff" for ch in reply) and len(reply) < 200:
+        # The model sometimes answers in English after a tool call; keep the UI Georgian.
+        if body.approve is True:
+            reply = "შესრულდა: ცვლილება შენახულია."
+        elif body.approve is False:
+            reply = "გაუქმდა: არაფერი შეცვლილა."
     return {"thread": thread, "pending": C.pending_interrupt(g, cfg),
-            "reply": no_cyrillic(last.content) if isinstance(last, AIMessage) else "",
+            "reply": reply,
             "tools": [m.name for m in new if isinstance(m, ToolMessage)]}
 
 
