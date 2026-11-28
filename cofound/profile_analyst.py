@@ -48,10 +48,12 @@ def review_progress(sprint_id: str) -> dict:
     if not sprint:
         return {"error": "სპრინტი ვერ მოიძებნა."}
     members = sprint_members(sprint)
-    done_by = {m: sorted({r["reviewee"] for r in _reviews(sprint_id) if r["reviewer"] == m})
-               for m in members}
+    have = {(r["reviewer"], r["reviewee"]) for r in _reviews(sprint_id)}
+    submitted = [f"{a} → {b}" for a in members for b in members if a != b and (a, b) in have]
+    missing = [f"{a} → {b}" for a in members for b in members if a != b and (a, b) not in have]
     unlocked, why = _unlocked(sprint)
-    return {"members": members, "reviewed_by_each": done_by, "unlocked": unlocked, "status": why}
+    return {"members": members, "submitted_count": len(submitted), "submitted": submitted,
+            "missing": missing, "unlocked": unlocked, "status": why}
 
 
 @tool
@@ -201,6 +203,9 @@ SYSTEM_PROMPT = """შენ ხარ CoFound Lab-ის პროფილი�
 - მაჩვენებლები და თვისებები მხოლოდ compute_profile_metrics-დან. შეჯამებას წერ მხოლოდ ამ რიცხვებზე
   დაყრდნობით, 2–3 წინადადებით. თუ full_analysis=false, შეჯამებას არ წერ და ამბობ, რომ მონაცემი ჯერ ცოტაა.
 - რივიუს შევსებისას თითო კითხვაზე პასუხი მომხმარებლისგან უნდა იყოს. თუ რამე აკლია, ჰკითხე.
+- რივიუს შეცვლას ან წაშლას ვერავინ შეძლებს: თუ ამას გთხოვენ, პირდაპირ თქვი, რომ გაგზავნილი რივიუ
+  უცვლელია, და ინსტრუმენტს არ იძახებ. add_review_comment მხოლოდ ადრესატის საჯარო პასუხისთვისაა.
+- review_progress-ის პასუხში ზუსტად გადმოეცი submitted და missing; არ დაასკვნა მეტი, ვიდრე წერია.
 
 """ + STYLE_RULES
 
