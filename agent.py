@@ -466,7 +466,7 @@ def build_llm(model: str | None = None):
         model=model or os.getenv("GROQ_MODEL", DEFAULT_MODEL),
         temperature=0,
         max_tokens=4096,
-        max_retries=2,
+        max_retries=6,  # free tier: 429 rate limits are retried with backoff
     )
 
 
