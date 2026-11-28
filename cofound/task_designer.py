@@ -14,8 +14,8 @@ from datetime import timedelta
 from langchain_core.tools import tool
 from langgraph.types import interrupt
 
-from cofound.common import (STYLE_RULES, build_agent_graph, find_profile, get_store,
-                            holidays_between, now_iso, parse_date, short_id)
+from cofound.common import (STYLE_RULES, build_agent_graph, find_profile, get_sprint, get_store,
+                            holidays_between, now_iso, parse_date, short_id, sprint_members)
 
 # Neutral practice projects. None of them is a founder's real idea.
 TEMPLATES = [
@@ -44,11 +44,16 @@ HOURS_PER_WEEK = {"5-10": 7.5, "10-20": 15, "20+": 25}
 
 
 @tool
-def get_team_profiles(names: list[str]) -> dict:
+def get_team_profiles(names: list[str] | None = None, sprint_id: str = "") -> dict:
     """Read team members from the Profiles sheet: role, skills, weekly hours, goal.
 
     names: 2–4 member names exactly as saved in their profiles.
+    sprint_id: for an existing project pass it instead of names; members are taken from the project.
     """
+    if sprint_id and not names:
+        sprint = get_sprint(sprint_id)
+        names = sprint_members(sprint) if sprint else []
+    names = names or []
     found, missing = [], []
     for n in names:
         p = find_profile(n)
@@ -324,6 +329,7 @@ CoFound Lab-ზე დამფუძნებლები პარტნიო
 
 
 - მომხმარებელს დავალების ID-ს არასოდეს ჰკითხო. ჯერ გამოიძახე get_sprint_plan და დავალება იპოვე სათაურით ან პასუხისმგებლით. „ჩემი“ ნიშნავს კონტექსტში მითითებულ ადამიანს; „პირველი“ = ყველაზე ადრეული ვადით. თუ მაინც ორაზროვანია, შესთავაზე 2–3 ვარიანტი სათაურებით.
+- არსებული პროექტის გუნდის პროფილებისთვის get_team_profiles-ს გადაეცი sprint_id (სახელებს ნუ გამოიცნობ).
 """ + STYLE_RULES
 
 
