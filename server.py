@@ -133,6 +133,12 @@ class LogIn(BaseModel):
     password: str
 
 
+def _require_full_name(name: str) -> None:
+    """Projects and reviews are linked by name, so a single word (e.g. a demo persona) is not enough."""
+    if len(name.split()) < 2:
+        raise HTTPException(400, "მიუთითე სახელი და გვარი.")
+
+
 @app.post("/api/signup")
 def signup(body: SignUp):
     email = body.email.strip().lower()
@@ -140,6 +146,7 @@ def signup(body: SignUp):
         raise HTTPException(400, "პაროლი მინიმუმ 8 სიმბოლო უნდა იყოს.")
     if "@" not in email or not body.name.strip():
         raise HTTPException(400, "შეავსე სახელი და სწორი ელფოსტა.")
+    _require_full_name(body.name)
     if any(u["email"] == email for u in store().list("Users")):
         raise HTTPException(409, "ეს ელფოსტა უკვე რეგისტრირებულია.")
     salt = secrets.token_hex(16)
@@ -216,6 +223,7 @@ class ProfileIn(BaseModel):
 
 @app.post("/api/profile")
 def profile_save(body: ProfileIn, user: dict = Depends(current_user)):
+    _require_full_name(body.name)
     res = PR.save_profile_direct(body.model_dump(), user["id"])
     if not res["saved"]:
         raise HTTPException(422, "; ".join(res["issues"]))
