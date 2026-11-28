@@ -270,7 +270,9 @@ def replace_sprint_idea(sprint_id: str, name: str, goal: str, template_id: str,
     """Replace the whole trial project with a new idea: new name, goal and tasks; old tasks
     are deleted. Same team and dates. Needs human approval. Not allowed once any task
     is done (the team has already worked on the old idea).
-    tasks: [{"title", "owner", "due_date", "hours", "instruction"}], check_plan rules apply."""
+    tasks: [{"title", "owner", "due_date", "hours", "instruction"}], check_plan rules apply.
+    template_id: a template different from the current one. All text in Georgian.
+    stress_moment: a change of conditions, e.g. "ვადა 2 დღით მცირდება" or "ბიუჯეტი განახევრდა"."""
     store = get_store()
     sprint, old = _sprint_and_tasks(sprint_id)
     if not sprint:
@@ -290,7 +292,9 @@ def replace_sprint_idea(sprint_id: str, name: str, goal: str, template_id: str,
     if not _georgian(stress_moment) or any(ch.isdigit() for ch in stress_moment[:4]):
         issues.append("stress_moment: აღწერე პირობის ცვლილება ქართულად (მაგ. „ვადა 2 დღით მცირდება“), არა თარიღი.")
     if issues:
-        return {"replaced": False, "issues": issues}
+        return {"replaced": False, "issues": issues,
+                "next": "გაასწორე ეს პრობლემები და replace_sprint_idea თავიდან გამოიძახე. "
+                        "მომხმარებელს არ უთხრა, რომ გეგმა მზადაა, სანამ ინსტრუმენტი replaced:true-ს არ დააბრუნებს."}
     approved = interrupt({
         "action": "replace_sprint_idea",
         "question": "შევცვალო პროექტის იდეა? ძველი დავალებები წაიშლება.",
@@ -346,6 +350,7 @@ CoFound Lab-ზე დამფუძნებლები პარტნიო
 - მომხმარებელს დავალების ID-ს არასოდეს ჰკითხო. ჯერ გამოიძახე get_sprint_plan და დავალება იპოვე სათაურით ან პასუხისმგებლით. „ჩემი“ ნიშნავს კონტექსტში მითითებულ ადამიანს; „პირველი“ = ყველაზე ადრეული ვადით. თუ მაინც ორაზროვანია, შესთავაზე 2–3 ვარიანტი სათაურებით.
 - არსებული პროექტის გუნდის პროფილებისთვის get_team_profiles-ს გადაეცი sprint_id (სახელებს ნუ გამოიცნობ).
 - „სხვა იდეა“ = სხვა შაბლონი (არა მიმდინარე), ახალი სახელი, ყველა ტექსტი ქართულად. stress_moment = პირობის ცვლილება, არა თარიღი.
+- თუ ინსტრუმენტმა issues დააბრუნა, გაასწორე და იგივე ინსტრუმენტი ხელახლა გამოიძახე. არასოდეს თქვა „მზადაა“, თუ ცვლილება არ შესრულდა ან დადასტურებას არ ელოდება.
 """ + STYLE_RULES
 
 
