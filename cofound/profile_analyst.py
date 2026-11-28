@@ -10,6 +10,7 @@ OUTPUT: anonymous reviews exactly as written, metrics/traits/summary, comment op
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 
 from langchain_core.tools import tool
@@ -56,19 +57,12 @@ def review_progress(sprint_id: str) -> dict:
             "missing": missing, "unlocked": unlocked, "status": why}
 
 
-@tool
-def submit_review(sprint_id: str, reviewer: str, reviewee: str, q1_delivery: int,
-                  q2_deadlines: int, q3_change: int, q4_conflict: str, q5_communication: int,
-                  q6_skills_fit: int, q7_continue: str, q8_text: str = "") -> dict:
-    """Save an anonymous review of a teammate. Needs approval: a sent review cannot be edited.
-
-    q1–q3, q5, q6: 1–5 (1 = not at all, 3 = partly, 5 = fully).
-    q4_conflict: "1".."5" or "none" (no disagreement happened).
-    q7_continue: "yes" or "no". q8_text: optional, max 500 characters.
-    """
+def _build_review(sprint_id, reviewer, reviewee, q1_delivery, q2_deadlines, q3_change, q4_conflict,
+                  q5_communication, q6_skills_fit, q7_continue, q8_text=""):
+    """Validate a review; returns (row, errors)."""
     sprint = get_sprint(sprint_id)
     if not sprint:
-        return {"saved": False, "error": "სპრინტი ვერ მოიძებნა."}
+        return None, ["სპრინტი ვერ მოიძებნა."]
     members = sprint_members(sprint)
     errors = []
     if reviewer not in members or reviewee not in members or reviewer == reviewee:
@@ -86,12 +80,29 @@ def submit_review(sprint_id: str, reviewer: str, reviewee: str, q1_delivery: int
     if any(r["reviewer"] == reviewer and r["reviewee"] == reviewee for r in _reviews(sprint_id)):
         errors.append("ეს რივიუ უკვე გაგზავნილია და მისი შეცვლა არ შეიძლება")
     if errors:
-        return {"saved": False, "errors": errors}
+        return None, errors
     row = {"id": short_id("R"), "sprint_id": sprint_id, "reviewer": reviewer, "reviewee": reviewee,
            "q1_delivery": q1_delivery, "q2_deadlines": q2_deadlines, "q3_change": q3_change,
            "q4_conflict": q4_conflict, "q5_communication": q5_communication,
            "q6_skills_fit": q6_skills_fit, "q7_continue": q7_continue, "q8_text": q8_text,
            "created_at": now_iso()}
+    return row, []
+
+
+@tool
+def submit_review(sprint_id: str, reviewer: str, reviewee: str, q1_delivery: int,
+                  q2_deadlines: int, q3_change: int, q4_conflict: str, q5_communication: int,
+                  q6_skills_fit: int, q7_continue: str, q8_text: str = "") -> dict:
+    """Save an anonymous review of a teammate. Needs approval: a sent review cannot be edited.
+
+    q1–q3, q5, q6: 1–5 (1 = not at all, 3 = partly, 5 = fully).
+    q4_conflict: "1".."5" or "none" (no disagreement happened).
+    q7_continue: "yes" or "no". q8_text: optional, max 500 characters.
+    """
+    row, errors = _build_review(sprint_id, reviewer, reviewee, q1_delivery, q2_deadlines, q3_change,
+                                q4_conflict, q5_communication, q6_skills_fit, q7_continue, q8_text)
+    if errors:
+        return {"saved": False, "errors": errors}
     approved = interrupt({"action": "submit_review",
                           "question": "გავაგზავნო რივიუ? გაგზავნის შემდეგ შეცვლა შეუძლებელია.",
                           "details": {k: v for k, v in row.items()
@@ -212,3 +223,43 @@ SYSTEM_PROMPT = """შენ ხარ CoFound Lab-ის პროფილი�
 
 def build_graph(llm=None, checkpointer=None):
     return build_agent_graph(TOOLS, SENSITIVE, SYSTEM_PROMPT, llm, checkpointer)
+
+
+# ---------------------------------------------------------------------------
+# Form flow (website)
+# ---------------------------------------------------------------------------
+def save_review_direct(**answers) -> dict:
+    """The review form is the approval: it states the review cannot be edited after sending."""
+    row, errors = _build_review(**answers)
+    if errors:
+        return {"saved": False, "errors": errors}
+    get_store().append("Reviews", row)
+    return {"saved": True, "review_id": row["id"]}
+
+
+def decision(sprint_id: str, person: str) -> dict:
+    """After the lock opens: do both sides want to continue?"""
+    sprint = get_sprint(sprint_id)
+    unlocked, why = _unlocked(sprint)
+    if not unlocked:
+        return {"ready": False, "status": why}
+    revs = _reviews(sprint_id)
+    others = [m for m in sprint_members(sprint) if m != person]
+    mine = all(any(r["reviewer"] == person and r["reviewee"] == o and r["q7_continue"] == "yes"
+                   for r in revs) for o in others)
+    theirs = all(any(r["reviewer"] == o and r["reviewee"] == person and r["q7_continue"] == "yes"
+                     for r in revs) for o in others)
+    return {"ready": True, "both_continue": mine and theirs, "others": others}
+
+
+def ai_summary(person: str, llm=None) -> dict:
+    """2–3 sentence summary written ONLY from objective metrics; none below the data threshold."""
+    from cofound.common import build_llm
+
+    m = compute_profile_metrics.invoke({"person": person})
+    if not m["full_analysis"]:
+        return {"summary": None, "note": m.get("note"), "metrics": m}
+    prompt = ("Write a 2-3 sentence neutral summary in Georgian of how this person works in teams, "
+              "using ONLY these numbers. No praise words that the numbers do not support.\n"
+              + json.dumps(m, ensure_ascii=False))
+    return {"summary": (llm or build_llm()).invoke(prompt).content, "metrics": m}

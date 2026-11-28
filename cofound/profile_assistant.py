@@ -123,3 +123,62 @@ LinkedIn-ის ბმულს ვერ წაიკითხავ: სთხ
 
 def build_graph(llm=None, checkpointer=None):
     return build_agent_graph(TOOLS, SENSITIVE, SYSTEM_PROMPT, llm, checkpointer)
+
+
+# ---------------------------------------------------------------------------
+# Form flow (website): the agent drafts, the person reviews the form and saves.
+# The review form itself is the human approval step.
+# ---------------------------------------------------------------------------
+def draft_from_text(text: str, llm=None) -> dict:
+    """LLM extracts a profile draft from CV text. Fields not in the source stay empty."""
+    from pydantic import BaseModel, Field
+
+    from cofound.common import build_llm
+
+    class Draft(BaseModel):
+        name: str = Field("", description="Full name exactly as in the source, else empty")
+        role: str = Field("", description=f"One of {ROLES}, else empty")
+        skills: list[str] = Field(default_factory=list, description="3-10 short skill tags from the source")
+        experience: str = Field("", description="1-2 sentences from the source facts only, max 300 chars")
+        university: str = Field("", description="University if stated, else empty")
+        linkedin: str = Field("", description="LinkedIn URL if stated, else empty")
+        city: str = Field("", description="City if stated, else empty")
+        languages: list[str] = Field(default_factory=list, description="Languages if stated")
+        email: str = Field("", description="Email if stated, else empty")
+
+    model = (llm or build_llm()).with_structured_output(Draft)
+    prompt = ("Extract a CoFound Lab profile from this CV text. Use ONLY facts in the text; "
+              "leave unknown fields empty, never guess. Write experience in Georgian.\n\n"
+              + text[:MAX_PDF_CHARS])
+    d = model.invoke(prompt).model_dump()
+    if d["role"] not in ROLES:
+        d["role"] = ""
+    d["skills"] = d["skills"][:10]
+    ai_fields = [k for k, v in d.items() if v]
+    return {"draft": d, "ai_fields": ai_fields}
+
+
+def pdf_to_text(path: str) -> str:
+    from pypdf import PdfReader
+
+    return "\n".join((p.extract_text() or "") for p in PdfReader(path).pages).strip()
+
+
+def save_profile_direct(draft: dict, user_id: str) -> dict:
+    """Save after the person reviewed every field in the form."""
+    issues = _validate(draft)
+    if issues:
+        return {"saved": False, "issues": issues}
+    existing = find_profile(draft["name"])
+    if existing and existing.get("user_id") not in ("", user_id):
+        return {"saved": False, "issues": ["ამ სახელით პროფილი უკვე არსებობს."]}
+    fields = {k: str(draft.get(k, "")) for k in
+              ("name", "email", "role", "skills", "looking_for", "goal", "hours", "city",
+               "languages", "bio", "interests", "side", "university", "linkedin", "idea")}
+    fields["user_id"] = user_id
+    if existing:
+        get_store().update("Profiles", existing["id"], {k: v for k, v in fields.items() if k != "name"})
+        return {"saved": True, "profile_id": existing["id"], "updated": True}
+    row = {"id": short_id("P"), **fields, "created_at": now_iso()}
+    get_store().append("Profiles", row)
+    return {"saved": True, "profile_id": row["id"]}

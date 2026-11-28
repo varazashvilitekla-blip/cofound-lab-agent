@@ -327,3 +327,79 @@ CoFound Lab-ზე დამფუძნებლები პარტნიო
 
 def build_graph(llm=None, checkpointer=None):
     return build_agent_graph(TOOLS, SENSITIVE, SYSTEM_PROMPT, llm, checkpointer)
+
+
+# ---------------------------------------------------------------------------
+# Form flow (website): the agent drafts a plan; every member confirms it.
+# The confirmations are the human approval step for publishing.
+# ---------------------------------------------------------------------------
+def draft_plan(members: list[str], area: str = "", days: int = 14, start_date: str = "",
+               avoid: str = "", llm=None) -> dict:
+    """Generate a checked trial-project plan (not published). avoid: previous idea to differ from."""
+    from datetime import timedelta as _td
+
+    from pydantic import BaseModel, Field
+
+    from cofound.common import build_llm, today
+
+    class Task(BaseModel):
+        title: str
+        owner: str = Field(description=f"one of {members}")
+        due_date: str = Field(description="YYYY-MM-DD inside the sprint, not a holiday")
+        hours: float = 3
+        instruction: str = Field(description="1 sentence, Georgian")
+
+    class Plan(BaseModel):
+        template_id: str
+        name: str = Field(description="short project name, Georgian")
+        goal: str = Field(description="1 sentence, Georgian, measurable")
+        roles: dict[str, str] = Field(description="member name -> what they own, Georgian")
+        milestones: list[str] = Field(description="3-4 items like 'დღე 3: ...'")
+        stress_moment: str = Field(description="what changes mid-sprint, Georgian")
+        tasks: list[Task]
+
+    start = start_date or (today() + _td(days=1)).isoformat()
+    days = max(1, min(14, int(days)))
+    profiles = get_team_profiles.invoke({"names": members})
+    cal = get_sprint_calendar.invoke({"start_date": start, "days": days})
+    templates = list_task_templates.invoke({"area": area})
+    model = (llm or build_llm()).with_structured_output(Plan)
+    base = (f"Design a neutral trial project (not anyone's real startup idea) for this team.\n"
+            f"Team: {json.dumps(profiles['profiles'], ensure_ascii=False)}\n"
+            f"Templates: {json.dumps(templates, ensure_ascii=False)}\n"
+            f"Calendar: {json.dumps(cal, ensure_ascii=False)}\n"
+            f"2-3 tasks per person, balanced (counts differ by at most 1), due dates inside the sprint "
+            f"and not on holidays. All text in Georgian.")
+    if avoid:
+        base += f"\nMust be clearly different from the previous version: {avoid}"
+    issues: list[str] = []
+    plan = None
+    for _ in range(3):
+        prompt = base + (f"\nFix these problems from the previous attempt: {issues}" if issues else "")
+        plan = model.invoke(prompt).model_dump()
+        issues = _check(members, plan["tasks"], cal["start_date"], days)
+        if not issues:
+            break
+    plan.update(start_date=cal["start_date"], end_date=cal["end_date"], days=days,
+                stress_date=cal["stress_moment_date"], members=members,
+                holidays=cal["holidays_in_sprint"])
+    return {"plan": plan, "ok": not issues, "issues": issues}
+
+
+def publish_plan(plan: dict) -> str:
+    """Write a confirmed plan to the board. Returns sprint id."""
+    store = get_store()
+    sprint_id = short_id("S")
+    team = [{"name": m, "role": (find_profile(m) or {}).get("role", "")} for m in plan["members"]]
+    store.append("Sprints", {
+        "id": sprint_id, "name": plan["name"], "goal": plan["goal"],
+        "start_date": plan["start_date"], "end_date": plan["end_date"],
+        "stress_date": plan["stress_date"], "stress_moment": plan["stress_moment"],
+        "members": json.dumps(team, ensure_ascii=False), "created_at": now_iso(),
+        "template": plan.get("template_id", "")})
+    for t in plan["tasks"]:
+        store.append("Tasks", {
+            "id": short_id("T"), "sprint_id": sprint_id, "title": t["title"], "owner": t["owner"],
+            "status": "todo", "due_date": t["due_date"], "instruction": t.get("instruction", ""),
+            "created_at": now_iso(), "done_at": ""})
+    return sprint_id
