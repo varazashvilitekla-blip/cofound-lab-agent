@@ -257,6 +257,13 @@ def update_sprint(sprint_id: str, goal: str = "", stress_moment: str = "",
     return {"updated": True, "sprint_id": sprint["id"], "changed": fields}
 
 
+def _georgian(text: str) -> bool:
+    """True if the text is mostly Georgian letters (Latin brand names like Figma are fine)."""
+    geo = sum("\u10d0" <= ch <= "\u10ff" for ch in text)
+    lat = sum(ch.isascii() and ch.isalpha() for ch in text)
+    return geo > 0 and geo >= lat
+
+
 @tool
 def replace_sprint_idea(sprint_id: str, name: str, goal: str, template_id: str,
                         tasks: list[dict], stress_moment: str) -> dict:
@@ -274,6 +281,14 @@ def replace_sprint_idea(sprint_id: str, name: str, goal: str, template_id: str,
     members = [m["name"] for m in json.loads(sprint.get("members") or "[]")]
     start, end = parse_date(sprint["start_date"]), parse_date(sprint["end_date"])
     issues = _check(members, tasks, sprint["start_date"], (end - start).days + 1)
+    if template_id and template_id == sprint.get("template"):
+        issues.append(f"ახალი იდეა იმავე შაბლონზეა ({template_id}). აირჩიე სხვა შაბლონი list_task_templates-დან.")
+    if name.strip().lower() == sprint["name"].strip().lower():
+        issues.append("სახელი ძველს ემთხვევა: ახალი იდეა მკაფიოდ განსხვავებული უნდა იყოს.")
+    if not _georgian(name) or not all(_georgian(t.get("title", "")) for t in tasks):
+        issues.append("სახელი და დავალებების სათაურები ქართულად დაწერე.")
+    if not _georgian(stress_moment) or any(ch.isdigit() for ch in stress_moment[:4]):
+        issues.append("stress_moment: აღწერე პირობის ცვლილება ქართულად (მაგ. „ვადა 2 დღით მცირდება“), არა თარიღი.")
     if issues:
         return {"replaced": False, "issues": issues}
     approved = interrupt({
@@ -330,6 +345,7 @@ CoFound Lab-ზე დამფუძნებლები პარტნიო
 
 - მომხმარებელს დავალების ID-ს არასოდეს ჰკითხო. ჯერ გამოიძახე get_sprint_plan და დავალება იპოვე სათაურით ან პასუხისმგებლით. „ჩემი“ ნიშნავს კონტექსტში მითითებულ ადამიანს; „პირველი“ = ყველაზე ადრეული ვადით. თუ მაინც ორაზროვანია, შესთავაზე 2–3 ვარიანტი სათაურებით.
 - არსებული პროექტის გუნდის პროფილებისთვის get_team_profiles-ს გადაეცი sprint_id (სახელებს ნუ გამოიცნობ).
+- „სხვა იდეა“ = სხვა შაბლონი (არა მიმდინარე), ახალი სახელი, ყველა ტექსტი ქართულად. stress_moment = პირობის ცვლილება, არა თარიღი.
 """ + STYLE_RULES
 
 
