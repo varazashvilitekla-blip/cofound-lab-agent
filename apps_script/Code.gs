@@ -10,7 +10,11 @@
  */
 
 const HEADERS = {
-  Profiles: ['id', 'name', 'email', 'role', 'skills', 'looking_for', 'goal', 'hours', 'city', 'languages', 'bio', 'interests', 'created_at'],
+  Profiles: ['id', 'name', 'email', 'role', 'skills', 'looking_for', 'goal', 'hours', 'city', 'languages', 'bio', 'interests', 'created_at', 'user_id', 'side', 'university', 'linkedin', 'idea'],
+  Users: ['id', 'name', 'email', 'pass_hash', 'salt', 'created_at'],
+  Matches: ['id', 'from_name', 'to_name', 'status', 'created_at'],
+  Messages: ['id', 'match_id', 'author', 'text', 'created_at'],
+  Proposals: ['id', 'match_id', 'plan', 'confirmed_by', 'status', 'created_at'],
   Sprints: ['id', 'name', 'goal', 'start_date', 'end_date', 'stress_date', 'stress_moment', 'members', 'created_at', 'template'],
   Tasks: ['id', 'sprint_id', 'title', 'owner', 'status', 'due_date', 'instruction', 'created_at', 'done_at'],
   Chat: ['id', 'sprint_id', 'author', 'text', 'created_at'],
