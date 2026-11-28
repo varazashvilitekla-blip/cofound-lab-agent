@@ -322,6 +322,8 @@ CoFound Lab-ზე დამფუძნებლები პარტნიო
 პროექტი დამფუძნებლის რეალურ იდეას არ უნდა ეხებოდეს. თუ ხანგრძლივობა ან დაწყების თარიღი
 არ არის ნათქვამი, გამოიყენე 7 დღე და ხვალინდელი თარიღი და ეს ცალსახად თქვი.
 
+
+- მომხმარებელს დავალების ID-ს არასოდეს ჰკითხო. ჯერ გამოიძახე get_sprint_plan და დავალება იპოვე სათაურით ან პასუხისმგებლით. „ჩემი“ ნიშნავს კონტექსტში მითითებულ ადამიანს; „პირველი“ = ყველაზე ადრეული ვადით. თუ მაინც ორაზროვანია, შესთავაზე 2–3 ვარიანტი სათაურებით.
 """ + STYLE_RULES
 
 
@@ -355,7 +357,7 @@ def draft_plan(members: list[str], area: str = "", days: int = 14, start_date: s
         goal: str = Field(description="1 sentence, Georgian, measurable")
         roles: dict[str, str] = Field(description="member name -> what they own, Georgian")
         milestones: list[str] = Field(description="3-4 items like 'დღე 3: ...'")
-        stress_moment: str = Field(description="what changes mid-sprint, Georgian")
+        stress_moment: str = Field(description="a sudden change of conditions announced mid-sprint that the team must react to, e.g. 'ვადა 2 დღით მცირდება', 'კლიენტმა სამიზნე აუდიტორია შეცვალა', 'ბიუჯეტი განახევრდა'. NOT a planned milestone and no date in the text. Georgian, 1 sentence")
         tasks: list[Task]
 
     start = start_date or (today() + _td(days=1)).isoformat()
