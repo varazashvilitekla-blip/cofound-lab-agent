@@ -8,11 +8,56 @@ const app = $('#app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const initials = (n) => String(n || '?').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 const MONTHS = ['იან', 'თებ', 'მარ', 'აპრ', 'მაი', 'ივნ', 'ივლ', 'აგვ', 'სექ', 'ოქტ', 'ნოე', 'დეკ'];
-const fmtDate = (d) => { if (!d) return ''; const x = new Date(String(d).slice(0, 10)); return isNaN(x) ? d : `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]}`; };
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fmtDate = (d) => { if (!d) return ''; const x = new Date(String(d).slice(0, 10)); return isNaN(x) ? d : `${x.getUTCDate()} ${(LANG === 'en' ? MONTHS_EN : MONTHS)[x.getUTCMonth()]}`; };
 const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
 const todayISO = () => new Date().toISOString().slice(0, 10);
 let ME = null;
 let META = { roles: [], goals: [], hours: [] };
+
+// ------------------------------------------------------------------ language (KA / EN)
+let LANG = (() => { try { return localStorage.getItem('cl_lang') || 'ka'; } catch (_) { return 'ka'; } })();
+const L = (ka, en) => (LANG === 'en' ? en : ka);
+const GEO = /[ა-ჿ]/;
+let TR_RE = null;
+function tr(s) {
+  if (LANG !== 'en' || !s || !GEO.test(s)) return s;
+  if (!TR_RE) {
+    const keys = Object.keys(window.EN_DICT || {}).sort((a, b) => b.length - a.length)
+      .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    TR_RE = new RegExp(`(?<![\\u10D0-\\u10FF])(${keys.join('|')})(?![\\u10D0-\\u10FF])`, 'g');
+  }
+  const out = s.replace(TR_RE, (m) => window.EN_DICT[m]);
+  return GEO.test(out) ? s : out; // never show half-translated text
+}
+const skip = (el) => !el || el.closest('[data-nt], textarea, script, style');
+function trText(n) { if (!skip(n.parentElement)) { const v = tr(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } }
+function trTree(root) {
+  if (LANG !== 'en') return;
+  if (root.nodeType === 3) return trText(root);
+  if (root.nodeType !== 1 || skip(root)) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) trText(n);
+  for (const el of [root, ...root.querySelectorAll('[placeholder],[title],[alt]')]) {
+    for (const a of ['placeholder', 'title', 'alt']) if (el.hasAttribute?.(a)) { const v = tr(el.getAttribute(a)); if (v !== el.getAttribute(a)) el.setAttribute(a, v); }
+  }
+}
+new MutationObserver((muts) => {
+  if (LANG !== 'en') return;
+  for (const m of muts) {
+    if (m.type === 'characterData') trText(m.target);
+    else m.addedNodes.forEach(trTree);
+  }
+}).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+const TITLE_KA = document.title;
+function setLang(l) {
+  LANG = l; try { localStorage.setItem('cl_lang', l); } catch (_) { /* private mode */ }
+  document.documentElement.lang = l;
+  document.title = l === 'en' ? tr(TITLE_KA) : TITLE_KA;
+  route();
+}
+const langBtn = (cls = '') => `<button type="button" class="lang ${cls}" data-lang data-nt title="${LANG === 'en' ? 'ქართული' : 'English'}">${LANG === 'en' ? 'ქარ' : 'EN'}</button>`;
+document.addEventListener('click', (e) => { if (e.target.closest('[data-lang]')) { e.preventDefault(); setLang(LANG === 'en' ? 'ka' : 'en'); } });
 
 function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
@@ -104,6 +149,8 @@ const routes = [
 
 async function route() {
   closeAI();
+  document.documentElement.lang = LANG;
+  if (LANG === 'en') document.title = tr(TITLE_KA);
   const h = location.hash || '#/';
   for (const [re, fn, auth] of routes) {
     const m = h.match(re);
@@ -115,7 +162,7 @@ async function route() {
       if (!ME.profile && !/onboarding|settings|help/.test(h)) return go('#/onboarding');
     }
     window.scrollTo(0, 0);
-    try { await fn(...m.slice(1).map((x) => x && decodeURIComponent(x))); }
+    try { await fn(...m.slice(1).map((x) => x && decodeURIComponent(x))); if (!$('.side') && !$('.topbar')) app.insertAdjacentHTML('beforeend', langBtn('float')); }
     catch (e) { console.error(e); if (!String(e.message).includes('შედი')) app.innerHTML = shell(`<div class="card"><p class="err">${esc(e.message)}</p></div>`); }
     return;
   }
@@ -131,7 +178,7 @@ function shell(content, active = '', badges = {}) {
   return `<div class="shell"><aside class="side">
       <a class="logo" href="#/home" title="CoFound Lab"><img src="/static/img/logo-light.png" alt="CoFound Lab"></a>
       <nav>${NAV.map(item).join('')}</nav>
-      <nav class="bottom">${item(['help', 'დახმარება', 'help'])}${item(['settings', 'პარამეტრები', 'settings'])}
+      <nav class="bottom"><a class="nav" href="#" data-lang>${I('globe')}<span data-nt>${LANG === 'en' ? 'ქართ.' : 'English'}</span></a>${item(['help', 'დახმარება', 'help'])}${item(['settings', 'პარამეტრები', 'settings'])}
         <a class="nav" href="#" id="logout">${I('logout')}<span>გასვლა</span></a></nav>
     </aside><main class="main">${content}</main></div>`;
 }
@@ -155,7 +202,7 @@ function landing() {
   const authed = !!localStorage.getItem('cl_token');
   app.innerHTML = `
   <header class="topbar"><a href="#/"><img src="/static/img/logo-dark.png" alt="CoFound Lab"></a>
-    <div class="links"><a href="#how">როგორ მუშაობს</a><a href="#why">რატომ საცდელი პროექტი</a><a href="#faq">კითხვები</a>
+    <div class="links">${langBtn()}<a href="#how">როგორ მუშაობს</a><a href="#why">რატომ საცდელი პროექტი</a><a href="#faq">კითხვები</a>
       ${authed ? '<a class="btn sm" href="#/home">ჩემი სივრცე</a>' : '<a href="#/login">შესვლა</a><a class="btn sm" href="#/signup">დაწყება</a>'}</div></header>
   <section class="hero">
     <div><h1>სანამ პარტნიორს აირჩევ, მასთან ერთად იმუშავე</h1>
@@ -289,14 +336,14 @@ function onboarding() {
     <form id="pf">
       <label class="lbl">სახელი და გვარი ${ai('name')}</label><input class="input" name="name" value="${v('name')}" required>
       <label class="lbl">ელფოსტა</label><input class="input" name="email" type="email" value="${v('email')}" required>
-      <label class="lbl">როლი ${ai('role')}</label><select class="input" name="role" required><option value="">აირჩიე...</option>${META.roles.map((r) => `<option ${(P0.role || draft.role) === r ? 'selected' : ''}>${r}</option>`).join('')}</select>${miss('role')}
+      <label class="lbl">როლი ${ai('role')}</label><select class="input" name="role" required><option value="">აირჩიე...</option>${META.roles.map((r) => `<option value="${r}" ${(P0.role || draft.role) === r ? 'selected' : ''}>${r}</option>`).join('')}</select>${miss('role')}
       <label class="lbl">უნარები ${ai('skills')}</label><input class="input" name="skills" value="${v('skills')}" placeholder="მძიმით გამოყავი: Figma, SMM, Python" required><p class="muted small">3–10 უნარი, მძიმით</p>
       <label class="lbl">გამოცდილება ${ai('experience')}</label><textarea class="input" name="bio" maxlength="300">${esc(P0.bio || draft.experience || '')}</textarea>
       <div class="grid" style="grid-template-columns:1fr 1fr"><div><label class="lbl">უნივერსიტეტი ${ai('university')}</label><input class="input" name="university" value="${v('university')}"></div>
         <div><label class="lbl">LinkedIn ${ai('linkedin')}</label><input class="input" name="linkedin" value="${v('linkedin')}" placeholder="https://linkedin.com/in/..."></div>
         <div><label class="lbl">ქალაქი ${ai('city')}</label><input class="input" name="city" value="${v('city')}" placeholder="თბილისი ან დისტანციურად" required></div>
         <div><label class="lbl">ენები ${ai('languages')}</label><input class="input" name="languages" value="${v('languages')}" placeholder="ქართული, ინგლისური" required></div></div>
-      <label class="lbl">ვის ეძებ?</label>${miss('looking_for')}<select class="input" name="looking_for" required><option value="">აირჩიე...</option>${META.roles.map((r) => `<option ${P0.looking_for === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
+      <label class="lbl">ვის ეძებ?</label>${miss('looking_for')}<select class="input" name="looking_for" required><option value="">აირჩიე...</option>${META.roles.map((r) => `<option value="${r}" ${P0.looking_for === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
       <label class="lbl">მიზანი</label>${miss('goal')}${choices('goal', META.goals, P0.goal)}
       <label class="lbl">საათები კვირაში</label>${miss('hours')}${choices('hours', META.hours, P0.hours)}
       <label class="lbl">რას ეძებ პლატფორმაზე?</label>${choices('side', ['ვეძებ გუნდს', 'მინდა გუნდში ჩართვა', 'ორივე'], P0.side)}
@@ -335,14 +382,14 @@ async function home() {
   const active = projs.filter((p) => p.phase !== 'finished');
   const finished = projs.filter((p) => p.phase === 'finished');
   const next = [];
-  if (incoming.length) next.push(['handshake', `${incoming.length} ახალი მოწვევა`, 'უპასუხე, რომ ჩატი გაიხსნას.', `#/chat/${incoming[0].id}`, 'ნახვა']);
-  if (waitingProp.length) next.push(['sparkle', 'საცდელი პროექტი დასადასტურებელია', `${waitingProp[0].other}-თან ერთად`, `#/chat/${waitingProp[0].id}`, 'გახსნა']);
-  for (const p of finished) next.push(['star', `რივიუ: ${p.name}`, 'შეაფასე გუნდელი ანონიმურად', `#/project/${p.id}`, 'შევსება']);
+  if (incoming.length) next.push(['handshake', L(`${incoming.length} ახალი მოწვევა`, `${incoming.length} new invite(s)`), 'უპასუხე, რომ ჩატი გაიხსნას.', `#/chat/${incoming[0].id}`, 'ნახვა']);
+  if (waitingProp.length) next.push(['sparkle', 'საცდელი პროექტი დასადასტურებელია', L(`${waitingProp[0].other}-თან ერთად`, `with ${waitingProp[0].other}`), `#/chat/${waitingProp[0].id}`, 'გახსნა']);
+  for (const p of finished) next.push(['star', L(`რივიუ: ${p.name}`, `Review: ${p.name}`), 'შეაფასე გუნდელი ანონიმურად', `#/project/${p.id}`, 'შევსება']);
   if (!projs.length && !matches.length) next.push(['search', 'იპოვე პირველი გუნდელი', 'გაფილტრე როლით, უნარებით და საათებით', '#/search', 'ძებნა']);
-  for (const p of active.slice(0, 1)) next.push(['board', `გააგრძელე: ${p.name}`, `${p.done}/${p.total} დავალება შესრულებულია`, `#/project/${p.id}`, 'პროექტი']);
+  for (const p of active.slice(0, 1)) next.push(['board', L(`გააგრძელე: ${p.name}`, `Continue: ${p.name}`), `${p.done}/${p.total} დავალება შესრულებულია`, `#/project/${p.id}`, 'პროექტი']);
   const b = incoming.length ? { chat: incoming.length } : {};
   app.innerHTML = shell(`
-    <div class="page-title"><div><h1>გამარჯობა, ${esc(name)}</h1><p class="muted" style="margin:0">აქ ჩანს, რა გელოდება დღეს.</p></div>
+    <div class="page-title"><div><h1>გამარჯობა, <span data-nt>${esc(name)}</span></h1><p class="muted" style="margin:0">აქ ჩანს, რა გელოდება დღეს.</p></div>
       <a class="btn" href="#/search">${I('search')} ადამიანების ძებნა</a></div>
     <div class="grid" style="grid-template-columns:2fr 1fr;align-items:start">
       <div class="grid">
@@ -372,9 +419,9 @@ async function search() {
   app.innerHTML = shell(`<h1>იპოვე, ვისთანაც ააშენებ</h1>
     <input class="input" id="q" placeholder="მოძებნე უნარით ან სახელით, მაგ. Figma, Python" style="font-size:1.05rem;padding:14px 18px">
     <div class="filters">
-      <select class="input" id="f-side"><option value="">მხარე: ყველა</option><option>ვეძებ გუნდს</option><option>მინდა გუნდში ჩართვა</option><option>ორივე</option></select>
-      <select class="input" id="f-role"><option value="">როლი: ყველა</option>${META.roles.map((r) => `<option>${r}</option>`).join('')}</select>
-      <select class="input" id="f-hours"><option value="">საათები: ყველა</option>${META.hours.map((r) => `<option>${r}</option>`).join('')}</select>
+      <select class="input" id="f-side"><option value="">მხარე: ყველა</option><option value="ვეძებ გუნდს">ვეძებ გუნდს</option><option value="მინდა გუნდში ჩართვა">მინდა გუნდში ჩართვა</option><option value="ორივე">ორივე</option></select>
+      <select class="input" id="f-role"><option value="">როლი: ყველა</option>${META.roles.map((r) => `<option value="${r}">${r}</option>`).join('')}</select>
+      <select class="input" id="f-hours"><option value="">საათები: ყველა</option>${META.hours.map((r) => `<option value="${r}">${r}</option>`).join('')}</select>
       <input class="input" id="f-city" placeholder="ქალაქი" style="width:140px">
       <input class="input" id="f-lang" placeholder="ენა" style="width:120px">
       <label class="row small"><button class="toggle" id="f-done" type="button"></button> დასრულებული საცდელი პროექტით</label>
@@ -390,7 +437,7 @@ async function search() {
         ${p.side ? `<span class="pill outline-brick" style="margin-top:12px">${esc(p.side)}</span>` : ''}
         ${p.idea ? `<p style="margin:10px 0 6px"><b>${esc(p.idea)}</b></p>` : ''}
         <div class="chips" style="margin:10px 0">${p.skills.split(',').filter(Boolean).slice(0, 4).map((s) => `<span class="pill">${esc(s.trim())}</span>`).join('')}</div>
-        <p class="muted small">${I('pin')} ${esc(p.city)} · ${esc(p.hours)} სთ/კვირა</p>
+        <p class="muted small">${I('pin')} <span data-nt>${esc(p.city)}</span> · ${esc(p.hours)} სთ/კვირა</p>
         <div class="row" style="margin-top:12px"><a class="btn ghost" style="flex:1" href="#/profile/${encodeURIComponent(p.name)}">პროფილი</a><button class="btn" style="flex:1" data-invite="${esc(p.name)}">მოწვევა</button></div></div>`).join('')
       : '<div class="card"><p class="muted">ამ ფილტრებით ვერავინ ვიპოვე. სცადე ნაკლები ფილტრი.</p></div>';
   };
@@ -401,8 +448,8 @@ async function search() {
   load();
 }
 function inviteModal(name) {
-  modal(`<h2>მოწვევა: ${esc(name)}</h2><p class="muted">ჩატი გაიხსნება, როცა ${esc(name)} მოწვევას მიიღებს.</p>
-    <textarea class="input" id="inv" placeholder="მოკლედ მოუყევი, რატომ გინდა ერთად მუშაობა...">გამარჯობა! შენი პროფილი ვნახე და საცდელ პროექტზე ერთად მუშაობა მინდა.</textarea>
+  modal(`<h2>მოწვევა: ${esc(name)}</h2><p class="muted">${L(`ჩატი გაიხსნება, როცა ${esc(name)} მოწვევას მიიღებს.`, `The chat opens when ${esc(name)} accepts the invite.`)}</p>
+    <textarea class="input" id="inv" placeholder="მოკლედ მოუყევი, რატომ გინდა ერთად მუშაობა...">${L('გამარჯობა! შენი პროფილი ვნახე და საცდელ პროექტზე ერთად მუშაობა მინდა.', 'Hi! I saw your profile and would like to work together on a trial project.')}</textarea>
     <div class="err" id="err"></div><div class="row" style="margin-top:12px"><button class="btn" id="send">გაგზავნა</button><button class="btn ghost" data-close>გაუქმება</button></div>`);
   $('#send').onclick = async () => {
     try { const r = await api('/invite', { method: 'POST', body: { to_name: name, text: $('#inv').value } }); closeModal(); go('#/chat/' + r.match_id); }
@@ -438,7 +485,7 @@ async function chat(matchId) {
   const prop = cur.status === 'accepted' ? await api(`/matches/${cur.id}/proposal`) : null;
   const headAction = cur.status === 'pending' && cur.incoming ? `<button class="btn sm" id="accept">მიღება</button><button class="btn sm ghost" id="decline">უარი</button>`
     : cur.status === 'accepted' ? (prop?.status === 'started' ? '<a class="btn sm" href="#/projects">პროექტზე გადასვლა</a>' : `<button class="btn sm" id="trial">${prop ? 'საცდელი პროექტის ნახვა' : 'საცდელი პროექტის დაწყება'}</button>`) : '';
-  const banner = cur.status === 'pending' ? (cur.incoming ? `${esc(cur.other)} გიწვევს. მიიღე, რომ ჩატი გაიხსნას.` : `მოწვევა გაგზავნილია. ჩატი გაიხსნება, როცა ${esc(cur.other)} მიიღებს.`)
+  const banner = cur.status === 'pending' ? (cur.incoming ? L(`${esc(cur.other)} გიწვევს. მიიღე, რომ ჩატი გაიხსნას.`, `${esc(cur.other)} invited you. Accept to open the chat.`) : L(`მოწვევა გაგზავნილია. ჩატი გაიხსნება, როცა ${esc(cur.other)} მიიღებს.`, `Invite sent. The chat opens when ${esc(cur.other)} accepts.`))
     : cur.status === 'declined' ? 'მოწვევა უარყოფილია.' : prop?.status === 'proposed' ? 'საცდელი პროექტი ელოდება დადასტურებას.' : prop?.status === 'started' ? 'საცდელი პროექტი დაწყებულია.' : 'თანხმობა მიღებულია. შეთანხმდით და დაიწყეთ საცდელი პროექტი.';
   const op = other?.profile || {};
   app.innerHTML = shell(`<div class="chat"><div class="list"><div style="padding:14px"><h2 style="margin:0">ჩატი</h2></div><div style="overflow-y:auto">${list}</div></div>
@@ -449,14 +496,14 @@ async function chat(matchId) {
     <div class="info card" style="align-items:center;text-align:center;padding:20px"><span class="avatar lg">${initials(cur.other)}</span><h3 style="margin-top:10px">${esc(cur.other)}</h3>
       <div class="muted small">${esc(op.role || '')}</div>${op.side ? `<span class="pill outline-brick" style="margin:8px 0">${esc(op.side)}</span>` : ''}
       <div class="chips" style="justify-content:center;margin:10px 0">${String(op.skills || '').split(',').filter(Boolean).slice(0, 4).map((s) => `<span class="pill">${esc(s.trim())}</span>`).join('')}</div>
-      <p class="small muted" style="text-align:left;width:100%">${I('pin')} ${esc(op.city || '')}<br>${I('clock')} ${esc(op.hours || '')} სთ/კვირა<br>${I('globe')} ${esc(op.languages || '')}</p>
+      <p class="small muted" style="text-align:left;width:100%">${I('pin')} <span data-nt>${esc(op.city || '')}</span><br>${I('clock')} ${esc(op.hours || '')} სთ/კვირა<br>${I('globe')} ${esc(op.languages || '')}</p>
       <p class="small" style="text-align:left;width:100%">${I('checkc')} ${op.trials_completed || 0} საცდელი პროექტი</p>
       <a href="#/profile/${encodeURIComponent(cur.other)}">სრული პროფილი →</a></div></div>`, 'chat', b);
   const drawMsgs = async () => {
     const msgs = await api(`/matches/${cur.id}/messages`);
     const box = $('#msgs'); if (!box) return clearInterval(chatTimer);
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
-    box.innerHTML = msgs.map((m) => `<div class="bubble ${m.author === ME.profile.name ? 'me' : ''}">${esc(m.text)}<div class="tm">${esc(m.created_at.slice(11, 16))}</div></div>`).join('') || '<p class="muted center small">ჯერ შეტყობინება არ არის.</p>';
+    box.innerHTML = msgs.map((m) => `<div data-nt class="bubble ${m.author === ME.profile.name ? 'me' : ''}">${esc(m.text)}<div class="tm">${esc(m.created_at.slice(11, 16))}</div></div>`).join('') || '<p class="muted center small">ჯერ შეტყობინება არ არის.</p>';
     if (atBottom) box.scrollTop = box.scrollHeight;
   };
   await drawMsgs(); $('#msgs').scrollTop = 1e6;
@@ -471,7 +518,7 @@ function trialModal(match, prop) {
   if (!prop) {
     modal(`<div class="row" style="color:var(--brick)">${I('sparkle')}<span>AI შეადგენს თქვენი უნარების მიხედვით</span></div><h1 style="margin-top:8px">საცდელი პროექტი</h1>
       <p class="muted">პროექტი თქვენს რეალურ იდეას არ ეხება. მისი მიზანია, ნახოთ, როგორ მუშაობთ ერთად.</p>
-      <label class="lbl">სფერო (არასავალდებულო)</label><select class="input" id="area"><option value="">ნებისმიერი</option><option>EdTech</option><option>FinTech</option><option>მარკეტინგი</option><option>ბრენდინგი</option><option>ბიზნესი</option></select>
+      <label class="lbl">სფერო (არასავალდებულო)</label><select class="input" id="area"><option value="">ნებისმიერი</option><option>EdTech</option><option>FinTech</option><option value="მარკეტინგი">მარკეტინგი</option><option value="ბრენდინგი">ბრენდინგი</option><option value="ბიზნესი">ბიზნესი</option></select>
       <div class="grid" style="grid-template-columns:1fr 1fr"><div><label class="lbl">ხანგრძლივობა (დღე)</label><select class="input" id="days">${[7, 10, 14].map((d) => `<option ${d === 14 ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
         <div><label class="lbl">დაწყება</label><input class="input" type="date" id="start" value="${new Date(Date.now() + 864e5).toISOString().slice(0, 10)}"></div></div>
       <div class="err" id="err"></div><button class="btn block" id="gen" style="margin-top:16px">${I('sparkle')} პროექტის შედგენა</button>`);
@@ -491,7 +538,7 @@ function trialModal(match, prop) {
     <div class="kv"><b>დავალებები</b><div>${pl.tasks.map((t) => `<div class="small" style="padding:3px 0"><b>${esc(t.owner)}</b> · ${esc(t.title)} <span class="muted">(${fmtDate(t.due_date)})</span></div>`).join('')}</div></div>
     ${Object.keys(pl.holidays || {}).length ? `<p class="small muted">${I('cal')} უქმე დღეები გათვალისწინებულია: ${Object.values(pl.holidays).map(esc).join(', ')}</p>` : ''}
     <div class="banner info" style="margin:14px 0">${I('help')}<span>სადღაც შუა გზაზე პირობები შეიცვლება. ეს საცდელი პროექტის ნაწილია.</span></div>
-    <div class="row" style="margin:10px 0">${otherDone ? `<span class="avatar sm">${initials(match.other)}</span> ${esc(match.other)} დაადასტურა ✓` : `${esc(match.other)} ჯერ არ დაუდასტურებია`}
+    <div class="row" style="margin:10px 0">${otherDone ? `<span class="avatar sm">${initials(match.other)}</span> ${L(`${esc(match.other)} დაადასტურა ✓`, `${esc(match.other)} confirmed ✓`)}` : L(`${esc(match.other)} ჯერ არ დაუდასტურებია`, `${esc(match.other)} hasn't confirmed yet`)}
       · <span style="color:var(--brick)">${meDone ? 'შენ დაადასტურე' : 'შენ გელოდება'}</span></div>
     <div class="err" id="err"></div>
     <div class="row"><button class="btn ghost" style="flex:1" id="regen">სხვა ვერსიის შედგენა</button><button class="btn" style="flex:1" id="confirm" ${meDone ? 'disabled' : ''}>${meDone ? 'დადასტურებულია' : 'დადასტურება და დაწყება'}</button></div>
@@ -601,7 +648,7 @@ function drawAI(p) {
   panel.innerHTML = `<div class="head"><div class="row space"><b>${I('sparkle')} AI ${a === 'assistant' ? 'ასისტენტი' : 'დავალების დიზაინერი'}</b><button class="btn sm ghost" style="color:var(--paper);border-color:transparent;padding:2px" id="aix">${I('x')}</button></div>
       <div class="tabs"><button data-a="assistant" class="${a === 'assistant' ? 'on' : ''}">ასისტენტი</button><button data-a="designer" class="${a === 'designer' ? 'on' : ''}">გეგმის შეცვლა</button></div></div>
     <div class="msgs" id="aim">${AI.log[a].length ? '' : `<div class="ai-msg small muted">${a === 'assistant' ? 'მკითხე, რა დარჩა, ვის რა ვადა აქვს, ან მთხოვე შეხსენების გაგზავნა.' : 'შემიძლია შევცვალო ვადები, დავალებების დეტალები ან, ორივეს თანხმობით, მთელი იდეა.'}</div>`}
-      ${AI.log[a].map(([who, t]) => `<div class="ai-msg ${who}">${who === 'me' ? esc(t) : md(t)}</div>`).join('')}
+      ${AI.log[a].map(([who, t]) => `<div data-nt class="ai-msg ${who}">${who === 'me' ? esc(t) : md(t)}</div>`).join('')}
       ${pend ? `<div class="approve"><b>${I('alert')} ${esc(pend.question)}</b><pre>${esc(JSON.stringify(pend.details, null, 2))}</pre><div class="row"><button class="btn sm" id="yes">დადასტურება</button><button class="btn sm ghost" id="no">უარი</button></div></div>` : ''}</div>
     <div class="quick">${QUICK[a].map((q) => `<button>${esc(q)}</button>`).join('')}</div>
     <form class="composer" id="aif"><input class="input" id="ait" placeholder="დაწერე..." ${pend ? 'disabled' : ''}><button class="btn" ${pend ? 'disabled' : ''}>${I('send')}</button></form>`;
@@ -639,10 +686,10 @@ async function reviewPage(sprintId, person) {
   const closes = Math.max(0, daysBetween(todayISO(), p.end_date) + 3);
   const ans = {};
   app.innerHTML = shell(`<div class="review card">
-    <p class="muted small">საცდელი პროექტი დასრულდა · ${esc(p.name)}</p><h1>როგორ იყო ${esc(person)}-თან მუშაობა?</h1>
+    <p class="muted small">საცდელი პროექტი დასრულდა · <span data-nt>${esc(p.name)}</span></p><h1>${L(`როგორ იყო ${esc(person)}-თან მუშაობა?`, `How was working with ${esc(person)}?`)}</h1>
     <div class="row" style="margin:10px 0"><span class="avatar">${initials(person)}</span><b>${esc(person)}</b><span class="muted">· ${esc(other.role || '')}</span></div>
-    <div class="banner">${I('lock')}<span>შენი პასუხები ანონიმურია. ${esc(person)} მათ ნახავს მხოლოდ მაშინ, როცა ყველა შეავსებს.</span></div>
-    <p class="muted small" style="margin:12px 0">${I('clock')} რივიუ დაიხურება ${closes} დღეში</p>
+    <div class="banner">${I('lock')}<span>${L(`შენი პასუხები ანონიმურია. ${esc(person)} მათ ნახავს მხოლოდ მაშინ, როცა ყველა შეავსებს.`, `Your answers are anonymous. ${esc(person)} sees them only after everyone has submitted.`)}</span></div>
+    <p class="muted small" style="margin:12px 0">${I('clock')} ${L(`რივიუ დაიხურება ${closes} დღეში`, `Review closes in ${closes} days`)}</p>
     ${QS.map(([k, q], i) => `<div class="qrow"><span>${i + 1}. ${q}</span><div class="scale" data-q="${k}"><span class="lab">საერთოდ</span>${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-v="${n}">${n}</button>`).join('')}${k === 'q4_conflict' ? '<button type="button" class="wide" data-v="none">უთანხმოება არ ყოფილა</button>' : '<span class="lab">სრულად</span>'}</div></div>`).join('')}
     <div class="qrow"><span>7. გააგრძელებდი ამ ადამიანთან მუშაობას?</span><div class="scale" data-q="q7_continue"><button type="button" class="wide" style="width:110px" data-v="yes">კი</button><button type="button" class="wide" style="width:110px" data-v="no">არა</button></div></div>
     <label class="lbl">8. რა იყო კარგი და რა შეიძლება უკეთესი ყოფილიყო? <span class="muted">(არასავალდებულო)</span></label>
@@ -656,8 +703,8 @@ async function reviewPage(sprintId, person) {
   $('#q8').oninput = (e) => { $('#cnt').textContent = `${e.target.value.length} / 500`; };
   $('#sub').onclick = async () => {
     const need = [...QS.map((q) => q[0]), 'q7_continue'].filter((k) => !ans[k]);
-    if (need.length) { $('#err').textContent = `უპასუხე ყველა კითხვას (აკლია ${need.length}).`; return; }
-    if (!confirm('გაგზავნილი რივიუს შეცვლა შეუძლებელია. გავაგზავნო?')) return;
+    if (need.length) { $('#err').textContent = L(`უპასუხე ყველა კითხვას (აკლია ${need.length}).`, `Answer all questions (${need.length} missing).`); return; }
+    if (!confirm(tr('გაგზავნილი რივიუს შეცვლა შეუძლებელია. გავაგზავნო?'))) return;
     const body = { reviewee: person, q8_text: $('#q8').value };
     for (const [k] of QS) body[k] = k === 'q4_conflict' ? String(ans[k]) : +ans[k];
     body.q7_continue = ans.q7_continue;
@@ -676,11 +723,11 @@ async function decisionPage(id) {
   const other = d.others[0];
   const match = (await api('/matches')).find((m) => m.other === other);
   app.innerHTML = shell(d.both_continue ? `<div class="decision"><div class="row" style="justify-content:center"><span class="avatar brick">${initials(ME.profile.name)}</span>${I('link')}<span class="avatar">${initials(other)}</span></div>
-      <h1 style="margin-top:14px">ორივეს გინდათ გაგრძელება</h1><p class="muted">${esc(ME.profile.name)}-მა და ${esc(other)}-მა საცდელი პროექტი დაასრულეს და ორივემ „კი“ თქვა.</p>
+      <h1 style="margin-top:14px">ორივეს გინდათ გაგრძელება</h1><p class="muted">${L(`${esc(ME.profile.name)}-მა და ${esc(other)}-მა საცდელი პროექტი დაასრულეს და ორივემ „კი“ თქვა.`, `${esc(ME.profile.name)} and ${esc(other)} finished the trial project and both said “yes”.`)}</p>
       <div class="card"><div class="row space"><b>${esc(p.name)}</b><span class="pill outline-brick">${days} დღე</span></div><p class="muted" style="margin:8px 0 0">${done} / ${p.tasks.length} დავალება შესრულებულია</p></div>
       <div class="card"><h3>შემდეგი ნაბიჯები</h3>${[['users', 'შეთანხმდით როლებსა და პასუხისმგებლობებზე'], ['pencil', 'წილზე და საკუთრებაზე ადრევე, წერილობით შეთანხმდით'], ['cal', 'დაგეგმეთ პირველი თვე ერთად']].map(([i, t]) => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line);color:var(--brick)">${I(i)}<span style="color:var(--ink)">${t}</span></div>`).join('')}
         <p class="small muted">რივიუები და თანამშრომლობის ისტორია უკვე თქვენს პროფილებზეა.</p></div>
-      <div class="row" style="margin-top:18px">${match ? `<a class="btn" style="flex:1" href="#/chat/${match.id}">ჩატი ${esc(other)}-თან</a>` : ''}<a class="btn ghost" style="flex:1" href="#/profile">რივიუების ნახვა</a></div></div>`
+      <div class="row" style="margin-top:18px">${match ? `<a class="btn" style="flex:1" href="#/chat/${match.id}">${L(`ჩატი ${esc(other)}-თან`, `Chat with ${esc(other)}`)}</a>` : ''}<a class="btn ghost" style="flex:1" href="#/profile">რივიუების ნახვა</a></div></div>`
     : `<div class="decision"><div class="center"><span class="avatar lg">${initials(other)}</span></div><h1 style="margin-top:14px">ამჯერად ერთად არ აგრძელებთ</h1>
       <p class="muted">საცდელი პროექტი სწორედ ამისთვისაა. ნახე, როგორ მუშაობ სხვებთან, და ეს გამოცდილება უკვე შენს პროფილზეა.</p>
       <div class="card"><b>${esc(p.name)}</b><div class="row space" style="margin-top:10px"><span>${days} დღე</span><span>${done} / ${p.tasks.length} შესრულებული</span></div><div class="progress" style="margin-top:8px"><i style="width:${p.tasks.length ? 100 * done / p.tasks.length : 0}%"></i></div></div>
@@ -700,7 +747,7 @@ async function profilePage(name) {
     <div class="card prof-head"><span class="avatar lg">${initials(p.name)}</span>
       <div><h1 style="margin:0">${esc(p.name)}</h1><div class="muted">${esc(p.role)}${p.university ? ' · ' + esc(p.university) : ''}</div>
         <div class="row wrap" style="margin-top:10px">${p.side ? `<span class="pill brick">${esc(p.side)}</span>` : ''}${p.idea ? `<span class="pill">${esc(p.idea)}</span>` : ''}</div>
-        <div class="row wrap muted small" style="margin-top:10px"><span>${I('pin')} ${esc(p.city)}</span><span>${I('clock')} ${esc(p.hours)} სთ/კვირა</span><span>${I('globe')} ${esc(p.languages)}</span>
+        <div class="row wrap muted small" style="margin-top:10px"><span>${I('pin')} <span data-nt>${esc(p.city)}</span></span><span>${I('clock')} ${esc(p.hours)} სთ/კვირა</span><span>${I('globe')} ${esc(p.languages)}</span>
           ${p.linkedin ? `<a href="${esc(p.linkedin)}" target="_blank" rel="noopener">${I('link')} LinkedIn</a>` : ''}</div></div>
       <div class="grid" style="gap:8px">${d.is_me ? '<a class="btn ghost" href="#/onboarding" id="edit">პროფილის რედაქტირება</a><button class="btn" id="share">ბმულის კოპირება</button>' : `<button class="btn" id="inv">მოწვევა</button>`}</div></div>
     <div class="card"><div class="chips">${p.skills.split(',').filter(Boolean).map((s) => `<span class="pill">${esc(s.trim())}</span>`).join('')}</div>${p.bio ? `<p style="margin:14px 0 0">${esc(p.bio)}</p>` : ''}</div>

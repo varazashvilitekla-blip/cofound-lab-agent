@@ -83,6 +83,8 @@ textarea.input { resize: vertical; min-height: 90px; }
 .topbar img { height: 34px; }
 .topbar .links { display: flex; gap: 28px; align-items: center; }
 .topbar .links a { color: var(--ink); }
+.topbar .links a.btn { color: var(--paper); }
+.topbar .links a.btn:hover { color: var(--paper); }
 .hero { background: var(--green); color: var(--paper); padding: 64px 48px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center; }
 .hero h1 { font-size: 2.9rem; color: var(--paper); }
 .hero p { font-size: 1.15rem; opacity: .9; }
@@ -238,3 +240,7 @@ footer.site a { color: var(--paper); }
   .topbar, .hero, .section, .band, footer.site { padding-left: 20px; padding-right: 20px; }
   .prof-head { grid-template-columns: 1fr; text-align: center; }
 }
+/* language switch */
+.lang { font: inherit; font-size: .85rem; font-weight: 600; padding: 5px 11px; border-radius: 999px; border: 1.5px solid var(--green); background: transparent; color: var(--green); cursor: pointer; }
+.lang:hover { background: var(--green-soft); }
+.lang.float { position: fixed; top: 16px; right: 16px; z-index: 50; background: var(--paper); }
