@@ -168,8 +168,133 @@ def publish_sprint(name: str, goal: str, template_id: str, start_date: str, days
     return {"published": True, "sprint_id": sprint_id, "tasks": len(tasks), "storage": store.name}
 
 
-TOOLS = [get_team_profiles, list_task_templates, get_sprint_calendar, check_plan, publish_sprint]
-SENSITIVE = {"publish_sprint"}
+# ---------------------------------------------------------------------------
+# Changing a published sprint: deadlines, details, or the whole idea
+# ---------------------------------------------------------------------------
+def _sprint_and_tasks(sprint_id: str):
+    store = get_store()
+    sid = sprint_id or (store.list("Sprints")[-1]["id"] if store.list("Sprints") else "")
+    sprint = next((s for s in store.list("Sprints") if s["id"] == sid), None)
+    tasks = [t for t in store.list("Tasks") if t["sprint_id"] == sid] if sprint else []
+    return sprint, tasks
+
+
+@tool
+def get_sprint_plan(sprint_id: str = "") -> dict:
+    """Show a published sprint with all its tasks (id, title, owner, due_date, status,
+    instruction). sprint_id defaults to the latest sprint. Call before any change."""
+    sprint, tasks = _sprint_and_tasks(sprint_id)
+    if not sprint:
+        return {"error": "სპრინტი ვერ მოიძებნა."}
+    return {"sprint": {k: sprint[k] for k in ("id", "name", "goal", "start_date", "end_date",
+                                               "stress_date", "stress_moment", "members")},
+            "tasks": [{k: t[k] for k in ("id", "title", "owner", "due_date", "status", "instruction")}
+                      for t in tasks]}
+
+
+@tool
+def update_task(task_id: str, title: str = "", instruction: str = "", owner: str = "",
+                due_date: str = "") -> dict:
+    """Change one task: title, instruction, owner or deadline (YYYY-MM-DD). Empty fields
+    stay as they are. The deadline must stay inside the sprint and not fall on a Georgian
+    public holiday; the owner must be a team member; load must stay balanced (±1 task)."""
+    store = get_store()
+    task = next((t for t in store.list("Tasks") if t["id"] == task_id), None)
+    if not task:
+        return {"updated": False, "error": f"დავალება {task_id} ვერ მოიძებნა."}
+    sprint, tasks = _sprint_and_tasks(task["sprint_id"])
+    members = [m["name"] for m in json.loads(sprint.get("members") or "[]")]
+    if task["status"] == "done":
+        return {"updated": False, "error": "დასრულებული დავალება აღარ იცვლება."}
+    fields = {k: v.strip() for k, v in {"title": title, "instruction": instruction,
+                                         "owner": owner, "due_date": due_date}.items() if v.strip()}
+    if not fields:
+        return {"updated": False, "error": "შესაცვლელი ველი არ არის მითითებული."}
+    draft = [dict(t, **fields) if t["id"] == task_id else t for t in tasks]
+    start, end = parse_date(sprint["start_date"]), parse_date(sprint["end_date"])
+    issues = _check(members, draft, sprint["start_date"], (end - start).days + 1)
+    if issues:
+        return {"updated": False, "issues": issues}
+    store.update("Tasks", task_id, fields)
+    return {"updated": True, "task_id": task_id, "changed": fields,
+            "before": {k: task[k] for k in fields}}
+
+
+@tool
+def update_sprint(sprint_id: str, goal: str = "", stress_moment: str = "",
+                  end_date: str = "") -> dict:
+    """Change sprint details: goal, stress-moment text, or the sprint end date
+    (YYYY-MM-DD; sprint length must stay 1–14 days and every task must still fit).
+    Empty fields stay as they are."""
+    store = get_store()
+    sprint, tasks = _sprint_and_tasks(sprint_id)
+    if not sprint:
+        return {"updated": False, "error": "სპრინტი ვერ მოიძებნა."}
+    fields = {}
+    if goal.strip():
+        fields["goal"] = goal.strip()
+    if stress_moment.strip():
+        fields["stress_moment"] = stress_moment.strip()
+    if end_date.strip():
+        start, end = parse_date(sprint["start_date"]), parse_date(end_date)
+        days = (end - start).days + 1
+        if not 1 <= days <= 14:
+            return {"updated": False, "error": f"სპრინტი უნდა იყოს 1–14 დღე, გამოდის {days}."}
+        late = [t["title"] for t in tasks if parse_date(t["due_date"]) > end]
+        if late:
+            return {"updated": False, "error": "ჯერ ამ დავალებების ვადები შეცვალე, ახალ ბოლო თარიღს სცდება.",
+                    "tasks": late}
+        cal = get_sprint_calendar.invoke({"start_date": sprint["start_date"], "days": days})
+        fields.update(end_date=end.isoformat(), stress_date=cal["stress_moment_date"])
+    if not fields:
+        return {"updated": False, "error": "შესაცვლელი ველი არ არის მითითებული."}
+    store.update("Sprints", sprint["id"], fields)
+    return {"updated": True, "sprint_id": sprint["id"], "changed": fields}
+
+
+@tool
+def replace_sprint_idea(sprint_id: str, name: str, goal: str, template_id: str,
+                        tasks: list[dict], stress_moment: str) -> dict:
+    """Replace the whole trial project with a new idea: new name, goal and tasks; old tasks
+    are deleted. Same team and dates. Needs human approval. Not allowed once any task
+    is done (the team has already worked on the old idea).
+    tasks: [{"title", "owner", "due_date", "hours", "instruction"}], check_plan rules apply."""
+    store = get_store()
+    sprint, old = _sprint_and_tasks(sprint_id)
+    if not sprint:
+        return {"replaced": False, "error": "სპრინტი ვერ მოიძებნა."}
+    if any(t["status"] == "done" for t in old):
+        return {"replaced": False, "error": "სპრინტში უკვე არის დასრულებული დავალება. "
+                "იდეის შეცვლა აღარ შეიძლება; ცალკეული დავალებები შეცვალე update_task-ით."}
+    members = [m["name"] for m in json.loads(sprint.get("members") or "[]")]
+    start, end = parse_date(sprint["start_date"]), parse_date(sprint["end_date"])
+    issues = _check(members, tasks, sprint["start_date"], (end - start).days + 1)
+    if issues:
+        return {"replaced": False, "issues": issues}
+    approved = interrupt({
+        "action": "replace_sprint_idea",
+        "question": "შევცვალო პროექტის იდეა? ძველი დავალებები წაიშლება.",
+        "details": {"old": f'{sprint["name"]}: {len(old)} დავალება',
+                    "new": f"{name}: {goal}", "stress_moment": stress_moment,
+                    "tasks": [f'{t["owner"]}: {t["title"]} (ვადა {t["due_date"]})' for t in tasks]},
+    })
+    if not approved:
+        return {"replaced": False, "reason": "მომხმარებელმა უარი თქვა. ძველი იდეა რჩება."}
+    for t in old:
+        store.delete("Tasks", t["id"])
+    store.update("Sprints", sprint["id"], {"name": name, "goal": goal, "template": template_id,
+                                           "stress_moment": stress_moment})
+    for t in tasks:
+        store.append("Tasks", {
+            "id": short_id("T"), "sprint_id": sprint["id"], "title": t["title"], "owner": t["owner"],
+            "status": "todo", "due_date": t["due_date"], "instruction": t.get("instruction", ""),
+            "created_at": now_iso(), "done_at": ""})
+    return {"replaced": True, "sprint_id": sprint["id"], "removed": len(old), "added": len(tasks)}
+
+
+TOOLS = [get_team_profiles, list_task_templates, get_sprint_calendar, check_plan, publish_sprint,
+         get_sprint_plan, update_task, update_sprint, replace_sprint_idea]
+SENSITIVE = {"publish_sprint", "replace_sprint_idea"}
 
 SYSTEM_PROMPT = """შენ ხარ CoFound Lab-ის დავალების დიზაინერი (Task Designer).
 CoFound Lab-ზე დამფუძნებლები პარტნიორის არჩევამდე 1–14 დღიან საცდელ სპრინტზე ერთად მუშაობენ.
@@ -182,6 +307,18 @@ CoFound Lab-ზე დამფუძნებლები პარტნიო
    ვადები უქმე დღეებზე არ დანიშნო. დაამატე ერთი სტრეს-მომენტი: რა იცვლება და რომელ დღეს.
 5. check_plan: თუ პრობლემაა, გაასწორე და თავიდან შეამოწმე.
 6. publish_sprint: დაფაზე გამოქვეყნება (ადამიანი დაადასტურებს).
+
+გუნდს გეგმის შეცვლა შეუძლია:
+- გამოქვეყნებამდე: თუ რამე არ მოსწონთ, გეგმა საუბარში გადააკეთე, check_plan და ისევ აჩვენე.
+- გამოქვეყნების შემდეგ ჯერ get_sprint_plan, მერე:
+  * ვადა ან დეტალი (სათაური, ინსტრუქცია, პასუხისმგებელი) → update_task;
+  * სპრინტის მიზანი, სტრეს-მომენტი ან ბოლო თარიღი → update_sprint;
+  * „სხვა იდეა გვინდა“ → შაბლონებიდან აირჩიე სხვა (ან ახლის მოფიქრება), იმავე გუნდზე და
+    თარიღებზე შეადგინე ახალი დავალებები, check_plan, მერე replace_sprint_idea (ადამიანი დაადასტურებს).
+- თუ ცვლილება ვერ გავიდა (issues), ახსენი რატომ და შესთავაზე სწორი ვარიანტი, მაგრამ თავად არ შეცვალო:
+  დაელოდე, სანამ გუნდი აირჩევს.
+- თუ თხოვნის მიმართულება ორაზროვანია (მაგ. „ვადა გადაწიე“ — ადრე თუ გვიან?), ჯერ ჰკითხე.
+  „გადაწევა“, „გადავადება“ ნიშნავს გვიან თარიღს, თუ სხვა რამ არ არის ნათქვამი.
 პროექტი დამფუძნებლის რეალურ იდეას არ უნდა ეხებოდეს. თუ ხანგრძლივობა ან დაწყების თარიღი
 არ არის ნათქვამი, გამოიყენე 7 დღე და ხვალინდელი თარიღი და ეს ცალსახად თქვი.
 
