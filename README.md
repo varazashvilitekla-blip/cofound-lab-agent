@@ -14,14 +14,14 @@ BTU · Vibe Coding & AI Agents · final project.
 |---|---|---|
 | **Profile Assistant** | Fills a profile from a CV (PDF) or pasted text; marks AI-filled fields, never invents missing ones | Save profile |
 | **Task Designer** | Builds a trial project from the team's roles, balances workload, skips Georgian public holidays; edits deadlines, details or the whole idea | Publish plan, replace idea |
-| **Project Assistant** | Answers "what's left / who has which deadline", sets priorities, analyzes CSV, sends reminders | Send email, delete card |
+| **Project Assistant** | Answers "what's left / who has which deadline", sets priorities, analyzes CSV, sends reminders; accepts **voice questions** (Deepgram `nova-3`, Georgian) | Send email, delete card |
 | **Profile Analyst** | Stores anonymous, immutable reviews; opens them double-blind; computes metrics from board data only; writes an AI summary | Submit review |
 
 Each agent has its own tools, memory (`thread_id`) and `interrupt()` before sensitive actions. One notebook per agent in `notebooks/` (run 1 → 4).
 
 ## Stack
 
-LangGraph · Groq (`openai/gpt-oss-120b`, fallback `gpt-oss-20b`) · Nager.Date API (holidays) · Google Sheets via Apps Script (data + email).
+LangGraph · Groq (`openai/gpt-oss-120b`, fallback `gpt-oss-20b`) · Deepgram (speech-to-text) · Nager.Date API (holidays) · Google Sheets via Apps Script (data + email).
 
 ## Structure
 
@@ -35,7 +35,7 @@ LangGraph · Groq (`openai/gpt-oss-120b`, fallback `gpt-oss-20b`) · Nager.Date 
 ## Run
 
 1. Google Sheet → Extensions → Apps Script → paste `apps_script/Code.gs` → set Script Property `SHARED_SECRET` → run `setup()` → deploy as Web app.
-2. Secrets: `GROQ_API_KEY`, `SHEETS_WEBAPP_URL`, `SHEETS_SECRET` (never commit them).
+2. Secrets: `GROQ_API_KEY`, `SHEETS_WEBAPP_URL`, `SHEETS_SECRET`, `DEEPGRAM_API_KEY` for voice (never commit them).
 3. `pip install -r requirements.txt` → `python main.py` or `streamlit run app.py`.
 
 Use as a package:
